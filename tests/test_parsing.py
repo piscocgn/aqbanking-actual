@@ -247,6 +247,18 @@ class TradeRepublicTest(unittest.TestCase):
         self.assertIsNone(tr.depot_adjustment(con, D(105), "20261201"))          # pushed: wait for tomorrow
         self.assertEqual(tr.depot_adjustment(con, D(105), "20261202"), D(4))
 
+    def test_position_config_and_value(self):
+        c = Path(tempfile.mkdtemp()) / "c.toml"
+        c.write_text('[accounts.plan]\nisin = "de0000000001"\nshares = 10.5\nactual = "Share plan"\n')
+        acc = config.load(c)["accounts"]["plan"]
+        self.assertEqual((acc["isin"], acc["shares"], acc["off_budget"], acc["position"]), ("DE0000000001", "10.5", True, True))
+        con = fetch.db_connect(Path(tempfile.mkdtemp()))
+        self.assertEqual(tr.value_adjustment(con, "plan", D("200.00"), "20300101", "10.5 x 19.05", source="valuation"), D(200))
+        con.execute("UPDATE transactions SET pushed_at='x'")
+        self.assertEqual(tr.value_adjustment(con, "plan", D("210.00"), "20300102", "10.5 x 20", source="valuation"), D(10))
+        rows = con.execute("SELECT key, source, bank FROM transactions ORDER BY key").fetchall()
+        self.assertEqual(rows, [("plan-value-20300101", "valuation", "position"), ("plan-value-20300102", "valuation", "position")])
+
     def test_custom_categories(self):
         rows = tr.map_events([self.ev(1, "INTEREST_PAYOUT", 1)], {**tr.DEFAULT_CATEGORIES, "income": "Zinsen"})
         self.assertEqual(rows[0]["category"], "Zinsen")

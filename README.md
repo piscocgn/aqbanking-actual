@@ -92,6 +92,10 @@ Still, do not share raw aqbanking output.
   Republic event details). A single "Not traced" row brings it to 0, and it is closed in Actual. That row holds
   interest and anything that went through accounts we do not see.
 
+- An account with `isin` and `shares` and no `bank` is a position held elsewhere, for example in an employee share
+  plan without online access. You keep the share count in `config.toml`. Every Trade Republic run values it with the
+  last Lang & Schwarz price and adds one value adjustment per day. The account is off budget.
+
 Linked rows become transfers between on-budget accounts, so they lose their category.
 
 ## Importing the history from GnuCash

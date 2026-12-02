@@ -41,6 +41,14 @@ actual = "Savings"
 #iban = "DE00 1234 5678 0000 0000 00"
 #actual = "Old savings account"
 
+# Shares held elsewhere (e.g. an employee share plan) that offer no online access: the share count is kept
+# here by hand, and the value is adjusted once a day with the last price from Trade Republic (needs the
+# [traderepublic] section). The account is off budget.
+#[accounts.share-plan]
+#isin = "DE0000000000"
+#shares = 100.5
+#actual = "Employee shares"
+
 # Optional and experimental: Trade Republic through pytr (unofficial API). Remove the section to disable it.
 # Log in once with: ./fetch.sh --interactive --bank tr
 #[traderepublic]

@@ -251,7 +251,7 @@ def link_balance_only(con, ibans=None):
     n = 0
     for key, account, iban, purpose, raw in con.execute(
             "SELECT key, account, remote_iban, purpose, raw FROM transactions WHERE transfer_account IS NULL "
-            "AND transfer_key IS NULL AND account IS NOT NULL AND source != 'balance'").fetchall():
+            "AND transfer_key IS NULL AND account IS NOT NULL AND source NOT IN ('balance', 'valuation')").fetchall():
         acfg = ACCOUNTS.get(account, {})
         if acfg.get("balance_only") or acfg.get("history"):
             continue
@@ -565,6 +565,11 @@ def main():
         except Exception as e:
             status["actual"] = {"result": "error", "message": f"{type(e).__name__}: {str(e)[:200]}"}
     if not args.dry_run:
+        if args.push_only:   # keep the result of the last bank run, so a manual push does not hide an error
+            try:
+                status["banks"] = json.loads((DATA / "status.json").read_text()).get("banks", {})
+            except (OSError, ValueError):
+                pass
         (DATA / "status.json").write_text(json.dumps(status, indent=1))
     for name, s in {**status["banks"], "actual": status.get("actual", {"result": "ok"})}.items():
         print(f"{name}: {s['result']} {s.get('message', '')}")

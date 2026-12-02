@@ -5,7 +5,8 @@ bank, aid (AqBanking account id, FinTS only), actual (account name in Actual), k
 row keys), off_budget, no_opening, balance_only (the bank offers no transactions for the account, e.g. a
 fixed-term deposit: only the balance is fetched and changes become adjustment rows).
 history (an account without online access, given by its IBAN: rebuilt from the transfers of the other
-accounts and closed). The Trade Republic accounts are always "tr-cash" and "tr-depot".
+accounts and closed), position (shares held elsewhere, e.g. an employee share plan: isin + shares, valued
+once a day with the Trade Republic quote, off budget). The Trade Republic accounts are always "tr-cash" and "tr-depot".
 """
 import os, re, tomllib
 from pathlib import Path
@@ -25,6 +26,11 @@ def load(path=PATH):
         raise SystemExit("config: the bank key 'tr' is reserved for Trade Republic")
     accounts = {}
     for key, a in cfg.get("accounts", {}).items():
+        if "bank" not in a and "isin" in a:   # shares held elsewhere, valued with the Trade Republic quote
+            accounts[key] = {"bank": "position", "position": True, "isin": a["isin"].strip().upper(),
+                             "shares": str(a["shares"]), "actual": a["actual"], "key_ns": a.get("key_prefix", key),
+                             "off_budget": True, "no_opening": True}
+            continue
         if "bank" not in a and "iban" in a:   # former account without online access, rebuilt from transfers
             accounts[key] = {"bank": "history", "history": True, "iban": a["iban"].replace(" ", "").upper(),
                              "actual": a["actual"], "key_ns": a.get("key_prefix", key),

@@ -145,7 +145,7 @@ def match_bank(con, rows):
     bank = [(k, acc, dt.datetime.strptime(d, "%Y%m%d").date(), D(m), (rn or "") + " " + (p or ""))
             for k, acc, d, m, rn, p in con.execute(
                 "SELECT key, account, booking_date, amount, remote_name, purpose FROM transactions "
-                "WHERE account NOT LIKE 'tr-%' AND source != 'balance'")]
+                "WHERE account NOT LIKE 'tr-%' AND source NOT IN ('balance', 'valuation')")]
     used = {r[0] for r in con.execute("SELECT transfer_key FROM transactions WHERE transfer_key IS NOT NULL")}
     stats = {"linked": 0, "ambiguous_resolved": 0, "unmatched": 0}
     for r in rows:
@@ -195,25 +195,62 @@ def store(con, rows):
     return new
 
 
-def depot_adjustment(con, value, today):
-    """One value-adjustment row per day so that the depot balance in Actual equals the portfolio value.
+def value_adjustment(con, account, value, today, purpose, prefix=None, source="pytr"):
+    """One value-adjustment row per day so that the account balance in Actual equals `value`.
     Once today's row is in Actual, later runs of the same day leave it (None); the next day catches up."""
+    prefix = prefix or f"{account}-value"
     if con.execute("SELECT 1 FROM transactions WHERE key LIKE ? AND pushed_at IS NOT NULL",
-                   (f"tr-depot-value-{today}%",)).fetchone():
+                   (f"{prefix}-{today}%",)).fetchone():
         return None
-    key = f"tr-depot-value-{today}"
+    key = f"{prefix}-{today}"
     con.execute("DELETE FROM transactions WHERE key=? AND pushed_at IS NULL", (key,))   # before summing: replaced below
-    cur = sum(D(a) for (a,) in con.execute("SELECT amount FROM transactions WHERE account='tr-depot'"))
+    cur = sum(D(a) for (a,) in con.execute("SELECT amount FROM transactions WHERE account=?", (account,)))
     cur += sum(D(a) for (a,) in con.execute(
-        "SELECT amount FROM transactions WHERE transfer_account='tr-depot'")) * -1
+        "SELECT amount FROM transactions WHERE transfer_account=?", (account,))) * -1
     diff = value - cur
     if diff == 0:
         return D(0)
     con.execute("INSERT INTO transactions (key, bank, source, booking_date, amount, currency, remote_name, purpose,"
-                " transaction_text, raw, fetched_at, account) VALUES (?, 'tr', 'pytr', ?, ?, 'EUR', 'Wertänderung',"
-                " 'Depotwert laut Trade Republic', 'DEPOT_VALUE', '{}', ?, 'tr-depot')",
-                (key, today, str(diff), dt.datetime.now().isoformat(timespec="seconds")))
+                " transaction_text, raw, fetched_at, account) VALUES (?, ?, ?, ?, ?, 'EUR', 'Wertänderung', ?,"
+                " 'DEPOT_VALUE', '{}', ?, ?)",
+                (key, "tr" if account.startswith("tr-") else "position", source, today, str(diff), purpose,
+                 dt.datetime.now().isoformat(timespec="seconds"), account))
     return diff
+
+
+def depot_adjustment(con, value, today):
+    return value_adjustment(con, "tr-depot", value, today, "Depotwert laut Trade Republic", prefix="tr-depot-value")
+
+
+def quote(tr, isin, exchange="LSX"):
+    """Last price of a security (Lang & Schwarz by default) through the logged-in TR session."""
+    async def run():
+        sub_id = await tr.ticker(isin, exchange=exchange)
+        while True:
+            sid, _, resp = await tr.recv()
+            if sid == sub_id:
+                await tr.unsubscribe(sub_id)
+                return resp
+    resp = asyncio.run(asyncio.wait_for(run(), 30))
+    return D(str((resp.get("last") or {}).get("price")))
+
+
+def position_adjustments(con, tr, today):
+    """Position accounts (config: isin + shares): value = shares x last price, adjusted once a day."""
+    out = []
+    for account, c in config.load()["accounts"].items():
+        if not c.get("position"):
+            continue
+        try:
+            price = quote(tr, c["isin"])
+            shares = D(c["shares"])
+            adj = value_adjustment(con, account, (shares * price).quantize(D("0.01")), today,
+                                   f"{c['shares']} x {price} EUR ({c['isin']}, Lang & Schwarz via Trade Republic)",
+                                   source="valuation")
+            out.append(f"{account} {'done today' if adj is None else format(adj, '+')}")
+        except Exception as e:   # a missing quote must not break the TR fetch
+            out.append(f"{account} no quote ({type(e).__name__})")
+    return out
 
 
 def fetch(con, interactive=False, days=None, dry_run=False):
@@ -236,6 +273,9 @@ def fetch(con, interactive=False, days=None, dry_run=False):
     cash_rows = sum(D(a) for (a,) in con.execute("SELECT amount FROM transactions WHERE account='tr-cash'"))
     status = {"result": "ok", "new": new, "events": len(events), "links": links,
               "message": f"{new} new, cash check {cash - cash_rows:+} (0 = complete history), depot adjustment {'done today' if adj is None else format(adj, '+')}"}
+    positions = position_adjustments(con, tr, today)
+    if positions:
+        status["message"] += ", positions: " + ", ".join(positions)
     con.execute("INSERT INTO runs (bank, started_at, from_date, result, new_count, message, account) VALUES "
                 "('tr', ?, ?, 'ok', ?, ?, 'tr-cash')",
                 (dt.datetime.now().isoformat(timespec="seconds"), str(days), new, status["message"]))
