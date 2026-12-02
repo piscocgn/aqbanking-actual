@@ -1,0 +1,11 @@
+# Copy to docker-compose.override.yml (not versioned). Either publish the port ...
+services:
+  actual:
+    ports:
+      - "127.0.0.1:5006:5006"
+# ... or attach Actual to the network of your reverse proxy instead:
+#  actual:
+#    networks: [finance, proxy]
+#networks:
+#  proxy:
+#    external: true

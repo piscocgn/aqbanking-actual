@@ -1,0 +1,55 @@
+# Copy to config.toml (not versioned) and adapt. Secrets do not belong here: see setup-secrets.sh.
+
+[actual]
+url = "http://actual:5006"
+budget = "Finances"               # name of the budget file in Actual
+category_group = "Imported"       # group for categories the fetch job has to create
+
+# One section per bank (FinTS access). The key ("mybank") is used on the command line:
+# ./fetch.sh --interactive --bank mybank
+[banks.mybank]
+blz = "12345678"                  # bank code (BLZ) as configured in AqBanking
+server = "https://fints.example-bank.de/fints"   # FinTS URL for add-bank.sh; AqBanking lists it in bankinfo/de/banks.data
+# bic = "EXAMPLEXXXX"             # optional: added to accounts that come without a BIC (some banks answer 9160)
+max_days_unattended = 85          # how far back an unattended run may ask; many banks want a TAN beyond 90 days
+
+# One section per account. aqbanking_id is the "uniqueId" that `aqbanking-cli -D /conf listaccounts` shows.
+[accounts.giro]
+bank = "mybank"
+aqbanking_id = 1
+actual = "Checking"               # account name in Actual, created on the first push
+# key_prefix = "giro"             # prefix of the stored row keys (default: the account key); never change it later
+
+[accounts.savings]
+bank = "mybank"
+aqbanking_id = 2
+actual = "Savings"
+
+# A fixed-term deposit often offers no transactions over FinTS ("getTransactions not supported"),
+# only the balance. balance_only turns every change of the balance into an adjustment row.
+#[accounts.fixed]
+#bank = "mybank"
+#aqbanking_id = 3
+#actual = "Fixed-term deposit"
+#balance_only = true
+#off_budget = true
+
+# A former account without online access, given by its IBAN: the transfers of the other accounts to and from
+# this IBAN become transfers to it, one "Not traced" row brings it to 0 (interest, transfers we cannot see),
+# and it is closed in Actual. Useful for old savings accounts that money was moved through.
+#[accounts.old-savings]
+#iban = "DE00 1234 5678 0000 0000 00"
+#actual = "Old savings account"
+
+# Optional and experimental: Trade Republic through pytr (unofficial API). Remove the section to disable it.
+# Log in once with: ./fetch.sh --interactive --bank tr
+#[traderepublic]
+#enabled = true                    # include TR in the unattended run
+#cash_account = "Trade Republic"   # on budget
+#depot_account = "Trade Republic Depot"   # off budget, value adjusted on every run
+#[traderepublic.categories]
+#invest = "Investments"
+#income = "Interest & Dividends"
+#cash = "Cash"
+#fees = "Bank fees"
+#tax = "Taxes"

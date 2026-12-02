@@ -1,0 +1,30 @@
+# Actual Budget (web UI) and the fetch job. The fetch job never runs on "up"; cron starts it through fetch.sh.
+# Put host specific settings (published port, reverse proxy network) into docker-compose.override.yml.
+services:
+  actual:
+    image: actualbudget/actual-server:26.11.0
+    restart: unless-stopped
+    environment:
+      # log in again after 7 days (value in minutes)
+      ACTUAL_TOKEN_EXPIRATION: "10080"
+    volumes:
+      - ./actual-data:/data
+    networks: [finance]
+    mem_limit: 512m
+
+  fetch:
+    build: ./fetch
+    image: aqbanking-actual-fetch
+    profiles: [job]
+    networks: [finance]
+    volumes:
+      - ./fetch/app:/app:ro
+      - ./config.toml:/config/config.toml:ro
+      - ./aqbanking:/conf
+      - ./data:/data
+      - ./secrets:/secrets:ro
+    mem_limit: 512m
+
+networks:
+  finance:
+    name: finance

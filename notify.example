@@ -1,0 +1,4 @@
+#!/bin/bash
+# Copy to ./notify (not versioned) and adapt. fetch.sh calls it with the subject as $1 and the
+# summary on stdin when an unattended run needs attention.
+mail -s "$1" root

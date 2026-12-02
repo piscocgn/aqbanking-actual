@@ -1,0 +1,12 @@
+# local configuration, runtime data and secrets: never versioned
+config.toml
+docker-compose.override.yml
+notify
+actual-data/
+data/
+secrets/
+aqbanking/
+# backups and caches
+*.bak*
+*.tgz
+__pycache__/
